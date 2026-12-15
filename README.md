@@ -47,6 +47,30 @@ sudo docker compose exec lms cat /usr/local/etc/php/PHP2SHELL_PATCHED
 
 Máy chủ **Windows/IIS** (PHP 7.4 FastCGI): xem `windows/HUONG-DAN.md` để build PHP 7.4.33 NTS x64 có cùng bản vá và triển khai lên IIS.
 
+# Bảo mật: chặn truy cập file nhạy cảm (.git, .env, composer.json, ...)
+Nếu source LMS được `git clone` thẳng vào thư mục web, ai cũng tải được `[domain]/.git/config` và cả thư mục `.git` (toàn bộ source, lịch sử commit, có thể có mật khẩu cũ).
+
+Image LMS tự bật `config/apache/lms-hardening.conf` khi build (cho cả HTTP và HTTPS). File này làm những việc sau:
+* Trả 403 cho thư mục/file ẩn (`.git`, `.svn`, `.env`, `.idea`, ...), trừ `.well-known` (dùng cho SSL/ACME).
+* Trả 403 cho `vendor/` và `node_modules/`.
+* Trả 403 cho các file `composer.json/lock`, `package.json`, `config-dist.php`, `environment.xml`, `upgrade.txt`, `readme*`, `*.md`, và file backup/dump (`*.bak`, `*.old`, `*.sql`, `*.log`, `*~`, ...).
+* Tắt liệt kê thư mục, ẩn phiên bản Apache, tắt TRACE. `config/php/docker-php-moodle.ini` cũng ẩn `X-Powered-By` (`expose_php = Off`).
+* Vẫn cho tải file người dùng upload qua `pluginfile.php/.../ten-file.md|.sql|...`, vì luật chặn khớp theo file trên đĩa chứ không theo URL.
+
+Áp dụng cho dự án đang chạy:
+```
+sudo docker compose build --pull
+sudo docker compose up -d --force-recreate
+```
+Kiểm tra (phải ra `403`; trang đăng nhập phải ra `200`):
+```
+curl -s -o /dev/null -w "%{http_code}\n" http://[domain]:[port]/.git/config
+curl -s -o /dev/null -w "%{http_code}\n" http://[domain]:[port]/composer.json
+curl -s -o /dev/null -w "%{http_code}\n" http://[domain]:[port]/login/index.php
+```
+
+Máy chủ **Windows/IIS**: chạy `windows\iis-hardening.bat "<Tên site>" http://[domain]` (xem `windows/HUONG-DAN.md`, phần D).
+
 # Setup ssl cho LMS
 1. Copy chứng chỉ ssl vào /config/apache/ssl
 * Lưu ý: Chứng chỉ ssl phải gồm 2 file .crt và .key

@@ -17,6 +17,7 @@
 | `build.bat` | máy build | Mở PHP SDK shell vc15 x64 rồi chạy `build-task.bat` |
 | `build-task.bat` | máy build (gọi tự động) | Kiểm tra patch → clone php-7.4.33 → áp patch → tải deps → configure → `nmake` → `nmake snap` → kiểm tra |
 | `verify-server.bat` | máy chủ IIS | Kiểm tra bản PHP đã vá chưa và so sánh danh sách extension với bản cũ |
+| `iis-hardening.bat` | máy chủ IIS | Chặn truy cập `.git`, `.env`, `composer.json`, `vendor/`… (xem Phần D) |
 
 ---
 
@@ -134,6 +135,27 @@ iisreset /start
 Bản cũ vẫn dính lỗi, nên chỉ rollback tạm thời.
 
 ---
+
+## Phần D – Chặn truy cập file nhạy cảm trên IIS (.git, .env, composer.json, ...)
+
+Nếu source Moodle được `git clone` thẳng vào thư mục site, `[domain]/.git/config` và cả thư mục `.git` sẽ tải được từ Internet.
+
+Mở **cmd bằng Run as Administrator** trên máy chủ IIS, rồi chạy:
+
+```bat
+C:\php74-build\iis-hardening.bat "<Tên site Moodle trong IIS>" https://[domain]
+```
+
+Script làm những việc sau:
+- Backup `applicationHost.config` (khôi phục bằng `appcmd restore backup "<tên>"`; xem danh sách bằng `appcmd list backup`).
+- Thêm *Request Filtering → Hidden Segments* (trả 404) cho `.git`, `.svn`, `.env`, `.idea`, `.vscode`, `vendor`, `node_modules`, `composer.json/lock`, `package.json`, `config-dist.php`, `environment.xml`, `upgrade.txt`, `README.*`, …
+- Tắt Directory Browsing, ẩn header `Server` (IIS 10+) và `X-Powered-By`.
+- Ghi vào `applicationHost.config` (`/commit:apphost`), **không** sửa `web.config` trong source. Vì vậy deploy lại source không làm mất cấu hình.
+- Cuối cùng gọi `curl` tới các đường dẫn trên. Phải ra `KET QUA: DAT`, và `/login/index.php` vẫn phải ra 200.
+
+Nên thêm `expose_php = Off` vào `php.ini`.
+
+> Script này **chưa được chạy thử trên Windows**. Phải chạy trên máy staging trước. Không được chặn đuôi file (`.md`, `.sql`, …) bằng *File Name Extensions* của IIS, vì IIS xét cả phần sau `pluginfile.php/` nên sẽ chặn luôn file người dùng tải về.
 
 ## Lưu ý
 
