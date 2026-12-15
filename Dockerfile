@@ -12,3 +12,8 @@ FROM moodlehq/moodle-php-apache:${PHP_VERSION}
 
 COPY config/php/php2shell/ /usr/local/src/php2shell/
 RUN /usr/local/src/php2shell/apply.sh
+
+# Chặn truy cập file/thư mục nhạy cảm (.git, .env, composer.json, vendor/, ...) cho cả HTTP và HTTPS.
+# Chi tiết: config/apache/lms-hardening.conf
+COPY config/apache/lms-hardening.conf /etc/apache2/conf-available/zz-lms-hardening.conf
+RUN a2enconf zz-lms-hardening && apache2ctl -t
