@@ -39,6 +39,9 @@ patchfile="${HERE}/php-${minor}.patch"
 
 echo "PHP2Shell: build lại PHP ${full} với ${patchfile##*/} ..."
 configure_opts=$(php-config --configure-options)
+# CVE-2026-150630 (use-after-free trong mod_php): bỏ SAPI Apache (--with-apxs2), build PHP-FPM thay thế.
+# Apache gọi PHP qua proxy_fcgi (xem config/php/fpm/setup.sh).
+configure_opts="$(echo " ${configure_opts} " | sed 's/ --with-apxs2[^ ]* / /') --enable-fpm --with-fpm-user=www-data --with-fpm-group=www-data"
 
 export DEBIAN_FRONTEND=noninteractive
 # Ghi lại danh sách gói trước khi cài build deps để gỡ sạch sau khi build.
@@ -91,6 +94,7 @@ apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Kiểm tra binary mới có chứa code của bản vá.
 grep -q zend_mm_safe_error_ex "$(command -v php)" || { echo "PHP2Shell: không thấy code bản vá trong php CLI" >&2; exit 1; }
+grep -q zend_mm_safe_error_ex /usr/local/sbin/php-fpm || { echo "PHP2Shell: không thấy code bản vá trong php-fpm" >&2; exit 1; }
 php -v | head -1
 echo "backport ${full} ${patchfile##*/} $(sha256sum "$patchfile" | cut -d' ' -f1)" > "$MARKER"
 echo "PHP2Shell: đã vá PHP ${full} bằng backport chính thức."

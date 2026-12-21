@@ -1,0 +1,27 @@
+#!/bin/bash
+# Chạy PHP-FPM và Apache trong cùng container. Một trong hai dừng => container thoát
+# (restart: always sẽ khởi động lại), tránh trường hợp Apache sống nhưng PHP chết (502/503).
+set -uo pipefail
+
+mkdir -p /run/php && chown www-data:www-data /run/php
+rm -f /run/php/php-fpm.sock
+
+php-fpm -F &
+fpm=$!
+apache2-foreground "$@" &
+web=$!
+
+stop() {
+    kill -WINCH "$web" 2>/dev/null   # Apache: graceful stop
+    kill -QUIT "$fpm" 2>/dev/null    # PHP-FPM: graceful stop
+    wait
+    exit 0
+}
+trap stop TERM INT WINCH
+
+wait -n "$fpm" "$web"
+code=$?
+echo "lms-foreground: php-fpm hoặc apache đã dừng (exit ${code}), dừng container." >&2
+kill -TERM "$fpm" "$web" 2>/dev/null
+wait
+exit "$code"

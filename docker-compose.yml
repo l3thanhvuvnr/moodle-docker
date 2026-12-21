@@ -7,7 +7,8 @@ services:
       pull: true
       args:
         PHP_VERSION: "${PHP_VERSION:-7.4}"
-    image: "lms-php-apache:${PHP_VERSION:-7.4}"
+    # Tag -fpm: image cũ (mod_php) vẫn còn để rollback nếu cần.
+    image: "lms-php-apache:${PHP_VERSION:-7.4}-fpm"
     restart: always
     ports:
       - ${MOODLE_DOCKER_WEB_PORT}:80
@@ -19,6 +20,8 @@ services:
       - ${APACHE_SSL_CONFIG}:/etc/apache2/sites-available/default-ssl.conf
       - ${PHP_INI}:/usr/local/etc/php/conf.d/docker-php-moodle.ini
     environment:
+      PHP_FPM_MAX_CHILDREN: "${PHP_FPM_MAX_CHILDREN:-64}"
+      PHP_FPM_PROXY_TIMEOUT: "${PHP_FPM_PROXY_TIMEOUT:-1800}"
       MOODLE_DOCKER_DBHOSTNAME: "${MOODLE_DOCKER_DBHOSTNAME}"
       MOODLE_DOCKER_DBNAME: "${MOODLE_DOCKER_DBNAME}"
       MOODLE_DOCKER_DBUSER: "${MOODLE_DOCKER_DBUSER}"
