@@ -47,6 +47,33 @@ sudo docker compose exec lms cat /usr/local/etc/php/PHP2SHELL_PATCHED
 
 Máy chủ **Windows/IIS** (PHP 7.4 FastCGI): xem `windows/HUONG-DAN.md` để build PHP 7.4.33 NTS x64 có cùng bản vá và triển khai lên IIS.
 
+# Bảo mật: chạy PHP qua PHP-FPM thay cho mod_php (CVE-2026-150630)
+CVE-2026-150630 (Critical 9.2) là lỗi use-after-free trong **mod_php** (module PHP của Apache). PHP-FPM không bị ảnh hưởng. PHP 7.4 đã EOL nên sẽ không có bản vá chính thức. Vì vậy image LMS bỏ hẳn mod_php:
+* `config/php/php2shell/apply.sh` build PHP 7.4.33 (đã vá PHP2Shell) với `--enable-fpm` thay cho `--with-apxs2`. `libphp7.so` bị xóa khỏi image.
+* `config/php/fpm/setup.sh` chuyển Apache sang `mpm_event` + `proxy_fcgi`. Container chạy cả `php-fpm` và `apache2` qua `lms-foreground`. Nếu một trong hai dừng, container thoát rồi `restart: always` tự chạy lại.
+* **Không phải cài lại gì**: source Moodle, `config.php`, database, moodledata, gói ngôn ngữ và `docker-php-moodle.ini` giữ nguyên.
+* **SSL không đổi**: Apache (`mod_ssl`) vẫn xử lý chứng chỉ và `default-ssl.conf` như cũ. PHP vẫn nhận `HTTPS=on`.
+* Chỉ hỗ trợ `PHP_VERSION=7.4`. Image 8.x không được build lại nên không có `php-fpm`, và build sẽ thất bại.
+
+Tham số (đặt trong `.env`, có thể bỏ trống):
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `PHP_FPM_MAX_CHILDREN` | `64` | Số tiến trình PHP tối đa. Mỗi tiến trình dùng tối đa `memory_limit` (256M), nên chọn sao cho tổng không vượt RAM. |
+| `PHP_FPM_PROXY_TIMEOUT` | `1800` | Số giây Apache chờ PHP (backup/restore lâu). Quá hạn sẽ trả 504. |
+
+Áp dụng (image mới có tag `lms-php-apache:7.4-fpm`, image cũ `7.4` vẫn còn để rollback):
+```
+sudo docker compose build --pull
+sudo docker compose up -d --force-recreate
+```
+Kiểm tra (phải thấy `mpm_event_module`, `proxy_fcgi_module` và không thấy `php7_module`):
+```
+sudo docker compose exec lms apache2ctl -M | grep -E "php|mpm|fcgi"
+sudo docker compose exec lms php-fpm -v
+```
+Rollback: sửa `image:` trong `docker-compose.yml` về `lms-php-apache:7.4`, rồi chạy `sudo docker compose up -d --no-build --force-recreate`.
+
 # Bảo mật: chặn truy cập file nhạy cảm (.git, .env, composer.json, ...)
 Nếu source LMS được `git clone` thẳng vào thư mục web, ai cũng tải được `[domain]/.git/config` và cả thư mục `.git` (toàn bộ source, lịch sử commit, có thể có mật khẩu cũ).
 

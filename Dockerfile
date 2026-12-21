@@ -13,6 +13,18 @@ FROM moodlehq/moodle-php-apache:${PHP_VERSION}
 COPY config/php/php2shell/ /usr/local/src/php2shell/
 RUN /usr/local/src/php2shell/apply.sh
 
+# CVE-2026-150630 (use-after-free trong mod_php): chạy PHP qua PHP-FPM (proxy_fcgi + mpm_event)
+# thay cho mod_php. apply.sh đã build php-fpm (đã vá PHP2Shell), mod_php bị gỡ khỏi image.
+# Chi tiết: config/php/fpm/setup.sh. SSL vẫn do Apache (mod_ssl) xử lý như cũ.
+#   PHP_FPM_MAX_CHILDREN : số tiến trình PHP tối đa (x memory_limit = RAM tối đa cho PHP)
+#   PHP_FPM_PROXY_TIMEOUT: số giây Apache chờ PHP trả kết quả (backup/restore lâu), quá hạn => 504
+ENV PHP_FPM_MAX_CHILDREN=64 \
+    PHP_FPM_PROXY_TIMEOUT=1800
+COPY config/php/fpm/ /usr/local/src/php-fpm/
+RUN /usr/local/src/php-fpm/setup.sh
+STOPSIGNAL SIGTERM
+CMD ["lms-foreground"]
+
 # Chặn truy cập file/thư mục nhạy cảm (.git, .env, composer.json, vendor/, ...) cho cả HTTP và HTTPS.
 # Chi tiết: config/apache/lms-hardening.conf
 COPY config/apache/lms-hardening.conf /etc/apache2/conf-available/zz-lms-hardening.conf

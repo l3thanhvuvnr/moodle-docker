@@ -2,3 +2,6 @@
 *.patch -text
 # Script Windows luôn dùng CRLF.
 *.bat text eol=crlf
+# Script/cấu hình chạy trong container Linux luôn dùng LF.
+*.sh text eol=lf
+config/php/fpm/lms-foreground text eol=lf
